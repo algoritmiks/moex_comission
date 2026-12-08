@@ -327,23 +327,55 @@ const buildFeeBlocksHtml = (makerRub, takerRub, tickCost, note = '') => {
     `;
 };
 
+const buildRowsHtml = (rows) => rows.map(([k, v, bold]) =>
+    `<div class="result-row"><span>${k}:</span><${bold ? 'strong' : 'span'}>${v}</${bold ? 'strong' : 'span'}></div>`
+).join('');
+
 const updateRiskDisplay = (prefix) => {
     const box = $(`${prefix}-risk-container`);
     const feeContainer = $(`${prefix}-fee-container`);
+    const infoContainer = $(`${prefix}-info-container`);
     const data = LAST_CALC_DATA[prefix];
     const isEnabled = $(`${prefix}-risk-enabled`)?.checked;
 
-    if (!box || !data) return;
+    const syncCurLotsInput = (autoLots = null) => {
+        if (prefix !== 'cur') return;
+        const lotsInput = $('cur-lots');
+        if (!lotsInput) return;
+        const lotsLabel = lotsInput.previousElementSibling;
 
-    const resetDefaultFees = () => {
-        if (feeContainer && data.defaultFeeHtml) feeContainer.innerHTML = data.defaultFeeHtml;
+        if (autoLots !== null && autoLots > 0) {
+            if (!lotsInput.disabled) {
+                lotsInput.dataset.manualVal = lotsInput.value;
+            }
+            lotsInput.value = autoLots;
+            lotsInput.disabled = true;
+            if (lotsLabel) lotsLabel.textContent = 'Кол-во лотов (авто по риску)';
+        } else {
+            if (lotsInput.disabled && lotsInput.dataset.manualVal !== undefined) {
+                lotsInput.value = lotsInput.dataset.manualVal;
+            }
+            lotsInput.disabled = false;
+            if (lotsLabel) lotsLabel.textContent = 'Кол-во лотов (<50 фикс)';
+        }
     };
+
+    const resetDefaults = () => {
+        if (feeContainer && data?.defaultFeeHtml) feeContainer.innerHTML = data.defaultFeeHtml;
+        if (infoContainer && data?.defaultInfoHtml) infoContainer.innerHTML = data.defaultInfoHtml;
+        syncCurLotsInput(null);
+    };
+
+    if (!box || !data) {
+        if (!isEnabled) syncCurLotsInput(null);
+        return;
+    }
 
     const risk = getNum(`${prefix}-risk`);
     const stopTicks = getNum(`${prefix}-stop`);
     if (!isEnabled || risk <= 0 || stopTicks <= 0) {
         box.innerHTML = '';
-        resetDefaultFees();
+        resetDefaults();
         return;
     }
 
@@ -369,30 +401,34 @@ const updateRiskDisplay = (prefix) => {
     if (prefix === 'cur' && feeContainer) {
         if (maxUnits > 0) {
             const extraFee = maxUnits < 50 ? data.smallLotFee : 0;
+            const actualTick = data.tickCost * maxUnits;
+            const actualVol = data.oneLotVol * maxUnits;
             const note = `на ${formatUnits(maxUnits, 'cur')}${extraFee > 0 ? ` (+${extraFee}₽ фикс)` : ''}`;
+
+            syncCurLotsInput(maxUnits);
+            if (infoContainer && data.buildInfoHtml) {
+                infoContainer.innerHTML = data.buildInfoHtml(maxUnits, actualVol, actualTick, extraFee);
+            }
             feeContainer.innerHTML = buildFeeBlocksHtml(
                 data.makerRub * maxUnits + extraFee,
                 data.takerRub * maxUnits + extraFee,
-                data.tickCost * maxUnits,
+                actualTick,
                 note
             );
         } else {
-            resetDefaultFees();
+            resetDefaults();
         }
     }
 };
 
 const renderResult = (prefix, rows, makerRub, takerRub, tickCost, riskUnitData = null) => {
     $(`${prefix}-error`).style.display = 'none';
+    const defaultInfoHtml = buildRowsHtml(rows);
     const defaultFeeHtml = buildFeeBlocksHtml(makerRub, takerRub, tickCost);
-    LAST_CALC_DATA[prefix] = { ...(riskUnitData || { makerRub, takerRub, tickCost }), defaultFeeHtml };
-
-    const infoHtml = rows.map(([k, v, bold]) =>
-        `<div class="result-row"><span>${k}:</span><${bold ? 'strong' : 'span'}>${v}</${bold ? 'strong' : 'span'}></div>`
-    ).join('');
+    LAST_CALC_DATA[prefix] = { ...(riskUnitData || { makerRub, takerRub, tickCost }), defaultInfoHtml, defaultFeeHtml };
 
     const resEl = $(`${prefix}-result`);
-    resEl.innerHTML = `${infoHtml}<div id="${prefix}-risk-container"></div><div id="${prefix}-fee-container">${defaultFeeHtml}</div>`;
+    resEl.innerHTML = `<div id="${prefix}-info-container">${defaultInfoHtml}</div><div id="${prefix}-risk-container"></div><div id="${prefix}-fee-container">${defaultFeeHtml}</div>`;
     resEl.style.display = 'block';
     updateRiskDisplay(prefix);
 };
@@ -475,6 +511,12 @@ async function calcCurrency() {
         const makerPct = getNum('cur-maker') / 100;
         const takerPct = getNum('cur-taker') / 100;
 
+        const buildCurInfo = (uLots, uVol, uTick, uFee) => buildRowsHtml([
+            ['Инструмент', shortName, true],
+            ['Курс / Объем', `${price.toFixed(decimals ?? 4)} ₽ / ${Math.round(uVol).toLocaleString('ru-RU')} ₽`, false],
+            [`Цена тика (${uLots} лот.)`, `${fmtNum(uTick, 4)} ₽${uFee > 0 ? ` (+${uFee}₽ фикс)` : ''}`, true]
+        ]);
+
         renderResult('cur', [
             ['Инструмент', shortName, true],
             ['Курс / Объем', `${price.toFixed(decimals ?? 4)} ₽ / ${Math.round(vol).toLocaleString('ru-RU')} ₽`, false],
@@ -483,7 +525,9 @@ async function calcCurrency() {
             makerRub: oneLotVol * makerPct,
             takerRub: oneLotVol * takerPct,
             tickCost: oneLotTick,
-            smallLotFee: baseSmallFee
+            oneLotVol,
+            smallLotFee: baseSmallFee,
+            buildInfoHtml: buildCurInfo
         });
     } catch (e) { showError('cur', e.message); }
 }

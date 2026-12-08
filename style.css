@@ -93,6 +93,13 @@ select:focus {
     outline: none;
     border-color: #2563eb;
 }
+
+input:disabled {
+    background-color: #f3f4f6;
+    color: #6b7280;
+    cursor: not-allowed;
+}
+
 .checkbox-row {
     display: flex;
     align-items: center;
