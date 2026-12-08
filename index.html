@@ -3,117 +3,207 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Калькулятор комиссий MOEX в тиках</title>
+    <title>Калькулятор комиссий и рисков MOEX</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<h1 class="page-title">Калькулятор комиссий MOEX в тиках</h1>
-
-<div class="grid-container">
-
-    <!-- ОКНО 1: АКЦИИ -->
-    <div class="card shares">
-        <h3>Акции <span class="badge">TQBR • на 1 лот</span></h3>
-        <div class="form-group">
-            <label for="sh-ticker">Поиск по тикеру или названию</label>
-            <input type="text" id="sh-ticker" value="SBER" placeholder="Начните ввод: SBER, Сбер..." autocomplete="off">
-            <div id="sh-dropdown" class="dropdown-list"></div>
-        </div>
-        <div class="row-2col">
+    <h1 class="page-title">Калькулятор комиссий и рисков MOEX в тиках</h1>
+    <div class="grid-container">
+        <div class="card">
+            <h3>Акции <span class="badge">TQBR • на 1 лот</span></h3>
             <div class="form-group">
-                <label for="sh-limit">Лимиткой (%)</label>
-                <input type="number" id="sh-limit" value="0.01" min="0" step="0.001">
+                <label for="sh-ticker">Поиск по тикеру или названию</label>
+                <input type="text" id="sh-ticker" value="SBER" autocomplete="off">
+                <div class="dropdown-list" id="sh-dropdown"></div>
             </div>
-            <div class="form-group">
-                <label for="sh-market">По рынку (%)</label>
-                <input type="number" id="sh-market" value="0.04" min="0" step="0.001">
+            <div class="row-2col">
+                <div class="form-group">
+                    <label for="sh-limit">Лимиткой (%)</label>
+                    <input type="number" id="sh-limit" step="any" value="0.01">
+                </div>
+                <div class="form-group">
+                    <label for="sh-market">По рынку (%)</label>
+                    <input type="number" id="sh-market" step="any" value="0.04">
+                </div>
             </div>
+            <label class="checkbox-row risk-toggle">
+                <input type="checkbox" id="sh-risk-enabled" onchange="onRiskToggle('sh')">
+                Риск менеджер
+            </label>
+            <div class="risk-section" id="sh-risk-section" style="display: none;">
+                <div class="row-2col">
+                    <div class="form-group">
+                        <label for="sh-drawdown">Просадка (₽)</label>
+                        <input type="number" id="sh-drawdown" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="sh-trades">Сделок на просадку</label>
+                        <input type="number" id="sh-trades" step="1" min="1">
+                    </div>
+                </div>
+                <div class="row-2col">
+                    <div class="form-group">
+                        <label for="sh-risk">Риск на сделку (₽)</label>
+                        <input type="number" id="sh-risk" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="sh-stop">Стоп в тиках</label>
+                        <input type="number" id="sh-stop" step="1" min="1">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="sh-trade-type">Тип сделок</label>
+                    <select id="sh-trade-type">
+                        <option value="market-market">рынок-рынок</option>
+                        <option value="limit-limit">лимит-лимит</option>
+                        <option value="market-limit">рынок-лимит</option>
+                    </select>
+                </div>
+            </div>
+            <button class="calc-btn" onclick="calcShares()">Рассчитать акции</button>
+            <div class="error" id="sh-error"></div>
+            <div class="result" id="sh-result"></div>
         </div>
-        <button class="calc-btn" onclick="calcShares()">Рассчитать акции</button>
-        <div id="sh-error" class="error"></div>
-        <div id="sh-result" class="result"></div>
-    </div>
-
-    <!-- ОКНО 2: ФЬЮЧЕРСЫ -->
-    <div class="card futures">
-        <h3>Фьючерсы <span class="badge">FORTS • 1 контракт</span></h3>
-        <div class="row-2col">
+        <div class="card futures">
+            <h3>Фьючерсы <span class="badge">FORTS • 1 контракт</span></h3>
             <div class="form-group">
                 <label for="fut-ticker">Поиск контракта</label>
-                <input type="text" id="fut-ticker" value="SiZ6" placeholder="Si, RI, BR, Юань..." autocomplete="off">
-                <div id="fut-dropdown" class="dropdown-list"></div>
+                <input type="text" id="fut-ticker" value="SiZ6" autocomplete="off">
+                <div class="dropdown-list" id="fut-dropdown"></div>
             </div>
-            <div class="form-group">
-                <label for="fut-exch-fee">Сбор биржи (авто, ₽)</label>
-                <input type="number" id="fut-exch-fee" placeholder="Авто с MOEX" min="0" step="0.01">
+            <div class="row-2col">
+                <div class="form-group">
+                    <label for="fut-exch-fee">Сбор биржи (авто, ₽)</label>
+                    <input type="number" id="fut-exch-fee" step="any">
+                </div>
+                <div class="form-group">
+                    <label for="fut-maker">Мейкер (₽ / контр.)</label>
+                    <input type="number" id="fut-maker" step="any" value="0.14">
+                </div>
             </div>
+            <div class="row-2col">
+                <div class="form-group">
+                    <label for="fut-taker-add">Тейкер фикс (₽)</label>
+                    <input type="number" id="fut-taker-add" step="any" value="0.18">
+                </div>
+                <div class="form-group">
+                    <label for="fut-taker-mult">Коэф. от сбора (%)</label>
+                    <input type="number" id="fut-taker-mult" step="any" value="180">
+                </div>
+            </div>
+            <label class="checkbox-row risk-toggle">
+                <input type="checkbox" id="fut-risk-enabled" onchange="onRiskToggle('fut')">
+                Риск менеджер
+            </label>
+            <div class="risk-section" id="fut-risk-section" style="display: none;">
+                <div class="row-2col">
+                    <div class="form-group">
+                        <label for="fut-drawdown">Просадка (₽)</label>
+                        <input type="number" id="fut-drawdown" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="fut-trades">Сделок на просадку</label>
+                        <input type="number" id="fut-trades" step="1" min="1">
+                    </div>
+                </div>
+                <div class="row-2col">
+                    <div class="form-group">
+                        <label for="fut-risk">Риск на сделку (₽)</label>
+                        <input type="number" id="fut-risk" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="fut-stop">Стоп в тиках</label>
+                        <input type="number" id="fut-stop" step="1" min="1">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="fut-trade-type">Тип сделок</label>
+                    <select id="fut-trade-type">
+                        <option value="market-market">рынок-рынок</option>
+                        <option value="limit-limit">лимит-лимит</option>
+                        <option value="market-limit">рынок-лимит</option>
+                    </select>
+                </div>
+            </div>
+            <button class="calc-btn" onclick="calcFutures()">Рассчитать фьючерс</button>
+            <div class="error" id="fut-error"></div>
+            <div class="result" id="fut-result"></div>
         </div>
-        <div class="row-2col">
-            <div class="form-group">
-                <label for="fut-maker">Мейкер (₽ / контр.)</label>
-                <input type="number" id="fut-maker" value="0.14" min="0" step="0.01">
-            </div>
-            <div class="form-group">
-                <label for="fut-taker-add">Тейкер фикс (₽)</label>
-                <input type="number" id="fut-taker-add" value="0.18" min="0" step="0.01">
-            </div>
-        </div>
-        <div class="form-group">
-            <label for="fut-taker-mult">Коэф. от сбора биржи для тейкера (%)</label>
-            <input type="number" id="fut-taker-mult" value="180" min="0" step="1">
-        </div>
-        <button class="calc-btn" onclick="calcFutures()">Рассчитать фьючерс</button>
-        <div id="fut-error" class="error"></div>
-        <div id="fut-result" class="result"></div>
-    </div>
-
-    <!-- ОКНО 3: ВАЛЮТА -->
-    <div class="card currency">
-        <h3>Валютный рынок <span class="badge">CETS</span></h3>
-        <div class="row-2col">
+        <div class="card currency">
+            <h3>Валютный рынок <span class="badge">CETS</span></h3>
             <div class="form-group">
                 <label for="cur-ticker">Поиск валюты</label>
-                <input type="text" id="cur-ticker" value="CNYRUB_TOM" placeholder="CNY, USD, EUR..." autocomplete="off">
-                <div id="cur-dropdown" class="dropdown-list"></div>
+                <input type="text" id="cur-ticker" value="CNYRUB_TOM" autocomplete="off">
+                <div class="dropdown-list" id="cur-dropdown"></div>
             </div>
             <div class="form-group">
                 <label for="cur-lots">Кол-во лотов (&lt;50 фикс)</label>
-                <input type="number" id="cur-lots" value="50" min="1" step="1">
+                <input type="number" id="cur-lots" min="1" step="1" value="50">
             </div>
+            <label class="checkbox-row">
+                <input type="checkbox" id="cur-show-swaps" onchange="onSwapToggle()">
+                Показать свопы (1W, 1M, TODTOM...)
+            </label>
+            <div class="row-2col">
+                <div class="form-group">
+                    <label for="cur-maker">Мейкер (%)</label>
+                    <input type="number" id="cur-maker" step="any" value="0.0013">
+                </div>
+                <div class="form-group">
+                    <label for="cur-taker">Тейкер (%)</label>
+                    <input type="number" id="cur-taker" step="any" value="0.0065">
+                </div>
+            </div>
+            <label class="checkbox-row risk-toggle">
+                <input type="checkbox" id="cur-risk-enabled" onchange="onRiskToggle('cur')">
+                Риск менеджер
+            </label>
+            <div class="risk-section" id="cur-risk-section" style="display: none;">
+                <div class="row-2col">
+                    <div class="form-group">
+                        <label for="cur-drawdown">Просадка (₽)</label>
+                        <input type="number" id="cur-drawdown" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="cur-trades">Сделок на просадку</label>
+                        <input type="number" id="cur-trades" step="1" min="1">
+                    </div>
+                </div>
+                <div class="row-2col">
+                    <div class="form-group">
+                        <label for="cur-risk">Риск на сделку (₽)</label>
+                        <input type="number" id="cur-risk" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="cur-stop">Стоп в тиках</label>
+                        <input type="number" id="cur-stop" step="1" min="1">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="cur-trade-type">Тип сделок</label>
+                    <select id="cur-trade-type">
+                        <option value="market-market">рынок-рынок</option>
+                        <option value="limit-limit">лимит-лимит</option>
+                        <option value="market-limit">рынок-лимит</option>
+                    </select>
+                </div>
+            </div>
+            <button class="calc-btn" onclick="calcCurrency()">Рассчитать валюту</button>
+            <div class="error" id="cur-error"></div>
+            <div class="result" id="cur-result"></div>
         </div>
-        <label class="checkbox-row">
-            <input type="checkbox" id="cur-show-swaps" onchange="onSwapToggle()">
-            <span>Показать свопы (1W, 1M, TODTOM...)</span>
-        </label>
-        <div class="row-2col">
-            <div class="form-group">
-                <label for="cur-maker">Мейкер (%)</label>
-                <input type="number" id="cur-maker" value="0.0013" min="0" step="0.0001">
-            </div>
-            <div class="form-group">
-                <label for="cur-taker">Тейкер (%)</label>
-                <input type="number" id="cur-taker" value="0.0065" min="0" step="0.0001">
-            </div>
+    </div>
+
+    <div class="footer-note">
+        <div>Данные загружаются напрямую с MOEX ISS (задержка 15 мин). Вне сессии используется цена закрытия (PREVPRICE).</div>
+        <div class="footer-reset-wrap">
+            <button type="button" class="reset-btn" onclick="resetDefaults()">Сбросить настройки</button>
         </div>
-        <button class="calc-btn" onclick="calcCurrency()">Рассчитать валюту</button>
-        <div id="cur-error" class="error"></div>
-        <div id="cur-result" class="result"></div>
+        <div class="footer-tg-wrap">
+            Связь с автором: Telegram: <a class="tg-link" href="https://t.me" target="_blank">@diveinvibe</a>
+        </div>
     </div>
 
-</div>
-
-<div class="footer-note">
-    <div>Данные загружаются напрямую с MOEX ISS (задержка 15 мин). Вне сессии используется цена закрытия (PREVPRICE).</div>
-    <div class="footer-reset-wrap">
-        <button type="button" class="reset-btn" onclick="resetDefaults()">Сбросить настройки</button>
-    </div>
-    <div class="footer-tg-wrap">
-        Связь с автором:
-        <a href="https://t.me/diveinvibe" target="_blank" rel="noopener noreferrer" class="tg-link">Telegram: @diveinvibe</a>
-    </div>
-</div>
-
-<script src="app.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>

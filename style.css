@@ -72,20 +72,27 @@ label {
     color: #4b5563;
 }
 
-input {
+input,
+select {
     width: 100%;
     padding: 8px 10px;
     border: 1px solid #d1d5db;
     border-radius: 7px;
     font-size: 14px;
     box-sizing: border-box;
+    background-color: #ffffff;
+    color: #1f2937;
 }
 
-input:focus {
+select {
+    cursor: pointer;
+}
+
+input:focus,
+select:focus {
     outline: none;
     border-color: #2563eb;
 }
-
 .checkbox-row {
     display: flex;
     align-items: center;
@@ -101,6 +108,18 @@ input:focus {
     width: auto;
     margin: 0;
     cursor: pointer;
+}
+
+.risk-toggle {
+    margin-top: 10px;
+    font-weight: 600;
+    color: #374151;
+}
+
+.risk-section {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #d1d5db;
 }
 
 .dropdown-list {
@@ -166,6 +185,31 @@ button.calc-btn:hover { opacity: 0.92; }
     justify-content: space-between;
     margin-bottom: 6px;
     font-size: 13px;
+}
+
+.risk-box {
+    margin-top: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+}
+.card.futures .risk-box {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.card.currency .risk-box {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+}
+
+.risk-lots {
+    font-size: 20px;
+    font-weight: 800;
+    color: #111827;
+    margin: 4px 0;
 }
 
 .fee-blocks {

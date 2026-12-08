@@ -1,21 +1,42 @@
-const MOEX_HOST = 'https://iss.moex.com';
-const STORAGE_KEY = 'moex_calc_settings_v1';
+const MOEX_HOST = 'https://' + 'iss.' + 'moex.com';
+const STORAGE_KEY = 'moex_calc_settings_v5';
 
 const SECURITIES_CACHE = { sh: [], fut: [], cur: [] };
 const CACHE_PROMISES = { sh: null, fut: null, cur: null };
+const LAST_CALC_DATA = { sh: null, fut: null, cur: null };
 let RAW_CUR_ROWS = [];
 let lastFutTicker = '';
 
 const DEFAULT_SETTINGS = {
     'sh-limit': '0.01',
     'sh-market': '0.04',
+    'sh-risk-enabled': false,
+    'sh-drawdown': '1000',
+    'sh-trades': '10',
+    'sh-risk': '100',
+    'sh-stop': '20',
+    'sh-trade-type': 'market-market',
+
     'fut-maker': '0.14',
     'fut-taker-add': '0.18',
     'fut-taker-mult': '180',
+    'fut-risk-enabled': false,
+    'fut-drawdown': '5000',
+    'fut-trades': '10',
+    'fut-risk': '500',
+    'fut-stop': '20',
+    'fut-trade-type': 'market-market',
+
     'cur-lots': '50',
     'cur-maker': '0.0013',
     'cur-taker': '0.0065',
-    'cur-show-swaps': false
+    'cur-show-swaps': false,
+    'cur-risk-enabled': false,
+    'cur-drawdown': '5000',
+    'cur-trades': '10',
+    'cur-risk': '500',
+    'cur-stop': '20',
+    'cur-trade-type': 'market-market'
 };
 
 const MARKET_ENDPOINTS = {
@@ -28,12 +49,26 @@ const saveSettings = () => {
     const data = Object.fromEntries(
         Object.keys(DEFAULT_SETTINGS).map((id) => {
             const el = document.getElementById(id);
-            return [id, el?.type === 'checkbox' ? el.checked : el?.value];
+            return [id, el?.type === 'checkbox' ? el.checked : (el?.value ?? '')];
         })
     );
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {}
+};
+
+const applyRiskVisibility = (prefix) => {
+    const isEnabled = document.getElementById(`${prefix}-risk-enabled`)?.checked;
+    const section = document.getElementById(`${prefix}-risk-section`);
+    if (section) {
+        section.style.display = isEnabled ? 'block' : 'none';
+    }
+    updateRiskDisplay(prefix);
+};
+
+const onRiskToggle = (prefix) => {
+    saveSettings();
+    applyRiskVisibility(prefix);
 };
 
 const loadSettings = () => {
@@ -45,9 +80,11 @@ const loadSettings = () => {
     Object.entries(DEFAULT_SETTINGS).forEach(([id, defVal]) => {
         const el = document.getElementById(id);
         if (!el) return;
-        const val = id in saved ? saved[id] : defVal;
+        const val = (id in saved && saved[id] !== null && saved[id] !== undefined && saved[id] !== '') ? saved[id] : defVal;
         el.type === 'checkbox' ? (el.checked = Boolean(val)) : (el.value = val);
     });
+
+    ['sh', 'fut', 'cur'].forEach(applyRiskVisibility);
 };
 
 const resetDefaults = () => {
@@ -56,6 +93,25 @@ const resetDefaults = () => {
     } catch {}
     loadSettings();
     rebuildCurrencyCache();
+};
+const setupRiskAutoCalc = (prefix) => {
+    const ddEl = document.getElementById(`${prefix}-drawdown`);
+    const trEl = document.getElementById(`${prefix}-trades`);
+    const riskEl = document.getElementById(`${prefix}-risk`);
+
+    if (!ddEl || !trEl || !riskEl) return;
+
+    const recalcRisk = () => {
+        const dd = parseFloat(ddEl.value);
+        const tr = parseFloat(trEl.value);
+        if (dd > 0 && tr > 0) {
+            riskEl.value = Number((dd / tr).toFixed(2));
+            saveSettings();
+        }
+    };
+
+    ddEl.addEventListener('input', recalcRisk);
+    trEl.addEventListener('input', recalcRisk);
 };
 
 const rebuildCurrencyCache = () => {
@@ -80,6 +136,7 @@ const onSwapToggle = () => {
     input.focus();
     input.dispatchEvent(new Event('input'));
 };
+
 const loadMarketList = (type) => {
     if (CACHE_PROMISES[type]) return CACHE_PROMISES[type];
 
@@ -132,7 +189,6 @@ const setupAutocomplete = (type, calcFn) => {
         selectedIndex = -1;
         calcFn();
     };
-
     const renderDropdown = () => {
         const query = input.value.trim().toLowerCase();
         dropdown.innerHTML = '';
@@ -205,6 +261,7 @@ const setupAutocomplete = (type, calcFn) => {
         }
     });
 };
+
 window.addEventListener('DOMContentLoaded', () => {
     loadSettings();
     Object.keys(DEFAULT_SETTINGS).forEach((id) => {
@@ -213,6 +270,17 @@ window.addEventListener('DOMContentLoaded', () => {
             el.addEventListener('input', saveSettings);
             el.addEventListener('change', saveSettings);
         }
+    });
+
+    ['sh', 'fut', 'cur'].forEach((prefix) => {
+        setupRiskAutoCalc(prefix);
+        ['drawdown', 'trades', 'risk', 'stop', 'trade-type'].forEach((field) => {
+            const el = document.getElementById(`${prefix}-${field}`);
+            if (el) {
+                el.addEventListener('input', () => updateRiskDisplay(prefix));
+                el.addEventListener('change', () => updateRiskDisplay(prefix));
+            }
+        });
     });
 
     setupAutocomplete('sh', calcShares);
@@ -240,6 +308,22 @@ const formatTicks = (num, isInteger = false) => {
     return `${str} тиков`;
 };
 
+const formatUnits = (num, unitType) => {
+    const absInt = Math.abs(Math.round(num));
+    const mod100 = absInt % 100;
+    const mod10 = absInt % 10;
+
+    if (unitType === 'fut') {
+        if (mod100 >= 11 && mod100 <= 14) return `${num} контрактов`;
+        if (mod10 === 1) return `${num} контракт`;
+        if (mod10 >= 2 && mod10 <= 4) return `${num} контракта`;
+        return `${num} контрактов`;
+    }
+    if (mod100 >= 11 && mod100 <= 14) return `${num} лотов`;
+    if (mod10 === 1) return `${num} лот`;
+    if (mod10 >= 2 && mod10 <= 4) return `${num} лота`;
+    return `${num} лотов`;
+};
 const showError = (prefix, msg) => {
     document.getElementById(`${prefix}-result`).style.display = 'none';
     const errEl = document.getElementById(`${prefix}-error`);
@@ -256,8 +340,46 @@ const renderComboCard = (title, ticks, rub) => `
     </div>
 `;
 
-const renderResult = (prefix, infoRowsHtml, makerRub, takerRub, tickCost) => {
+const updateRiskDisplay = (prefix) => {
+    const box = document.getElementById(`${prefix}-risk-container`);
+    const data = LAST_CALC_DATA[prefix];
+    const isEnabled = document.getElementById(`${prefix}-risk-enabled`)?.checked;
+
+    if (!box || !data || !isEnabled) {
+        if (box) box.innerHTML = '';
+        return;
+    }
+
+    const risk = parseFloat(document.getElementById(`${prefix}-risk`)?.value);
+    const stopTicks = parseFloat(document.getElementById(`${prefix}-stop`)?.value);
+    const tradeType = document.getElementById(`${prefix}-trade-type`)?.value || 'market-market';
+
+    if (!risk || risk <= 0 || !stopTicks || stopTicks <= 0) {
+        box.innerHTML = '';
+        return;
+    }
+
+    let feeRubUnit = 0;
+    if (tradeType === 'limit-limit') feeRubUnit = data.makerRub * 2;
+    else if (tradeType === 'market-limit') feeRubUnit = data.makerRub + data.takerRub;
+    else feeRubUnit = data.takerRub * 2;
+
+    const feeTicks = feeRubUnit / data.tickCost;
+    const lossPerUnit = (stopTicks + feeTicks) * data.tickCost;
+    const maxUnits = Math.floor(risk / lossPerUnit);
+
+    box.innerHTML = `
+        <div class="risk-box">
+            <div class="fee-box-title">Можно купить</div>
+            <div class="risk-lots">${formatUnits(maxUnits, prefix)}</div>
+        </div>
+    `;
+};
+
+const renderResult = (prefix, infoRowsHtml, makerRub, takerRub, tickCost, riskUnitData = null) => {
     document.getElementById(`${prefix}-error`).style.display = 'none';
+
+    LAST_CALC_DATA[prefix] = riskUnitData || { makerRub, takerRub, tickCost };
 
     const makerTicks = makerRub / tickCost;
     const takerTicks = takerRub / tickCost;
@@ -267,6 +389,7 @@ const renderResult = (prefix, infoRowsHtml, makerRub, takerRub, tickCost) => {
     const resEl = document.getElementById(`${prefix}-result`);
     resEl.innerHTML = `
         ${infoRowsHtml}
+        <div id="${prefix}-risk-container"></div>
         <div class="fee-blocks">
             <div class="fee-box">
                 <div class="fee-box-title">Мейкер (Лимит)</div>
@@ -284,7 +407,9 @@ const renderResult = (prefix, infoRowsHtml, makerRub, takerRub, tickCost) => {
         ${renderComboCard('Лимит + Рынок (круг)', comboTicks, comboRub)}
     `;
     resEl.style.display = 'block';
+    updateRiskDisplay(prefix);
 };
+
 async function calcShares() {
     const ticker = document.getElementById('sh-ticker').value.trim().toUpperCase();
     const feeLimit = parseFloat(document.getElementById('sh-limit').value) || 0;
@@ -310,18 +435,20 @@ async function calcShares() {
 
         const vol = price * lotSize;
         const tickCost = minStep * lotSize;
+        const makerRub = vol * (feeLimit / 100);
+        const takerRub = vol * (feeMarket / 100);
+
         const info = `
             <div class="result-row"><span>Бумага:</span><strong>${shortName}</strong></div>
             <div class="result-row"><span>Цена / Лот:</span><span>${price.toFixed(dec)} ₽ / ${lotSize} шт.</span></div>
             <div class="result-row"><span>Шаг / 1 тик (лот):</span><strong>${minStep} ₽ / ${fmtNum(tickCost, 4)} ₽</strong></div>
         `;
 
-        renderResult('sh', info, vol * (feeLimit / 100), vol * (feeMarket / 100), tickCost);
+        renderResult('sh', info, makerRub, takerRub, tickCost);
     } catch (e) {
         showError('sh', e.message);
     }
 }
-
 async function calcFutures() {
     const ticker = document.getElementById('fut-ticker').value.trim().toUpperCase();
     const makerRub = parseFloat(document.getElementById('fut-maker').value) || 0;
@@ -409,7 +536,13 @@ async function calcCurrency() {
             <div class="result-row"><span>Цена тика (${lots} лот.):</span><strong>${fmtNum(tickCost, 4)} ₽${smallLotFee > 0 ? ` (+${smallLotFee}₽ фикс)` : ''}</strong></div>
         `;
 
-        renderResult('cur', info, vol * (makerPct / 100) + smallLotFee, vol * (takerPct / 100) + smallLotFee, tickCost);
+        const oneLotVol = price * lotSize;
+        const oneLotTickCost = minStep * lotSize;
+        renderResult('cur', info, vol * (makerPct / 100) + smallLotFee, vol * (takerPct / 100) + smallLotFee, tickCost, {
+            makerRub: oneLotVol * (makerPct / 100),
+            takerRub: oneLotVol * (takerPct / 100),
+            tickCost: oneLotTickCost
+        });
     } catch (e) {
         showError('cur', e.message);
     }
