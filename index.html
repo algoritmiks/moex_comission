@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Калькулятор комиссий MOEX в тиках</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f6f8;
+            color: #1f2937;
+            margin: 0;
+            padding: 28px 16px;
+        }
+        .page-title {
+            text-align: center;
+            font-size: 22px;
+            margin: 0 0 24px 0;
+            color: #111827;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 20px;
+            max-width: 1280px;
+            margin: 0 auto;
+            align-items: start;
+        }
+        .card {
+            background: #ffffff;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
+            border-top: 4px solid #2563eb;
+        }
+        .card.futures {
+            border-top-color: #d97706;
+        }
+        .card.currency {
+            border-top-color: #059669;
+        }
+        .card h3 {
+            margin: 0 0 16px 0;
+            font-size: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .badge {
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: #eff6ff;
+            color: #2563eb;
+            font-weight: 700;
+        }
+        .card.futures .badge {
+            background: #fef3c7;
+            color: #b45309;
+        }
+        .card.currency .badge {
+            background: #d1fae5;
+            color: #047857;
+        }
+        .form-group {
+            margin-bottom: 12px;
+        }
+        .row-2col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #4b5563;
+        }
+        input {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 7px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        input:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+        button:hover {
+            opacity: 0.92;
+        }
+        .card.futures button {
+            background-color: #d97706;
+        }
+        .card.currency button {
+            background-color: #059669;
+        }
+        .result {
+            margin-top: 18px;
+            padding-top: 14px;
+            border-top: 1px solid #e5e7eb;
+            display: none;
+        }
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        .fee-blocks {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px dashed #d1d5db;
+        }
+        .fee-box {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .fee-box-title {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #6b7280;
+            margin-bottom: 4px;
+        }
+        .fee-ticks {
+            font-size: 17px;
+            font-weight: 800;
+            color: #111827;
+            margin-bottom: 4px;
+        }
+        .fee-round {
+            font-size: 12px;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 3px;
+        }
+        .fee-rub {
+            font-size: 11px;
+            color: #6b7280;
+        }
+        .combo-box {
+            margin-top: 10px;
+            background: #f3f4f6;
+            border-radius: 7px;
+            padding: 9px 10px;
+            font-size: 12px;
+            color: #1f2937;
+            line-height: 1.35;
+        }
+        .error {
+            color: #dc2626;
+            font-size: 13px;
+            margin-top: 12px;
+            display: none;
+        }
+        .footer-note {
+            text-align: center;
+            font-size: 12px;
+            color: #6b7280;
+            margin-top: 24px;
+        }
+    </style>
+</head>
+<body>
+
+<h1 class="page-title">Калькулятор комиссий MOEX в тиках</h1>
+
+<div class="grid-container">
+
+    <!-- ОКНО 1: АКЦИИ -->
+    <div class="card shares">
+        <h3>Акции <span class="badge">TQBR • на 1 лот</span></h3>
+        <div class="form-group">
+            <label for="sh-ticker">Тикер акции</label>
+            <input type="text" id="sh-ticker" value="SBER" placeholder="SBER, GAZP, YDEX">
+        </div>
+        <div class="row-2col">
+            <div class="form-group">
+                <label for="sh-limit">Лимиткой (%)</label>
+                <input type="number" id="sh-limit" value="0.01" min="0" step="0.001">
+            </div>
+            <div class="form-group">
+                <label for="sh-market">По рынку (%)</label>
+                <input type="number" id="sh-market" value="0.04" min="0" step="0.001">
+            </div>
+        </div>
+        <button onclick="calcShares()">Рассчитать акции</button>
+        <div id="sh-error" class="error"></div>
+        <div id="sh-result" class="result"></div>
+    </div>
+    <!-- ОКНО 2: ФЬЮЧЕРСЫ -->
+    <div class="card futures">
+        <h3>Фьючерсы <span class="badge">FORTS • 1 контракт</span></h3>
+        <div class="row-2col">
+            <div class="form-group">
+                <label for="fut-ticker">Тикер контракта</label>
+                <input type="text" id="fut-ticker" value="SiZ6" placeholder="SiZ6, RIZ6, BRF7">
+            </div>
+            <div class="form-group">
+                <label for="fut-exch-fee">Сбор биржи (авто, ₽)</label>
+                <input type="number" id="fut-exch-fee" placeholder="Авто с MOEX" min="0" step="0.01">
+            </div>
+        </div>
+        <div class="row-2col">
+            <div class="form-group">
+                <label for="fut-maker">Мейкер (₽ / контр.)</label>
+                <input type="number" id="fut-maker" value="0.14" min="0" step="0.01">
+            </div>
+            <div class="form-group">
+                <label for="fut-taker-add">Тейкер фикс (₽)</label>
+                <input type="number" id="fut-taker-add" value="0.18" min="0" step="0.01">
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="fut-taker-mult">Коэф. от сбора биржи для тейкера (%)</label>
+            <input type="number" id="fut-taker-mult" value="180" min="0" step="1">
+        </div>
+        <button onclick="calcFutures()">Рассчитать фьючерс</button>
+        <div id="fut-error" class="error"></div>
+        <div id="fut-result" class="result"></div>
+    </div>
+
+    <!-- ОКНО 3: ВАЛЮТА -->
+    <div class="card currency">
+        <h3>Валютный рынок <span class="badge">CETS</span></h3>
+        <div class="row-2col">
+            <div class="form-group">
+                <label for="cur-ticker">Валютная пара</label>
+                <input type="text" id="cur-ticker" value="CNYRUB_TOM" placeholder="CNYRUB_TOM">
+            </div>
+            <div class="form-group">
+                <label for="cur-lots">Кол-во лотов (&lt;50 фикс)</label>
+                <input type="number" id="cur-lots" value="50" min="1" step="1">
+            </div>
+        </div>
+        <div class="row-2col">
+            <div class="form-group">
+                <label for="cur-maker">Мейкер (%)</label>
+                <input type="number" id="cur-maker" value="0.0013" min="0" step="0.0001">
+            </div>
+            <div class="form-group">
+                <label for="cur-taker">Тейкер (%)</label>
+                <input type="number" id="cur-taker" value="0.0065" min="0" step="0.0001">
+            </div>
+        </div>
+        <button onclick="calcCurrency()">Рассчитать валюту</button>
+        <div id="cur-error" class="error"></div>
+        <div id="cur-result" class="result"></div>
+    </div>
+
+</div>
+
+<div class="footer-note">
+    Данные загружаются напрямую с MOEX ISS (задержка 15 мин). Вне сессии используется цена закрытия (PREVPRICE).
+</div>
+
+<script>
+    var MOEX_HOST = 'https://iss.' + 'moex.com';
+
+    function fmtNum(num, maxDec) {
+        return Number(num.toFixed(maxDec)).toString();
+    }
+
+    function showError(prefix, msg) {
+        var errEl = document.getElementById(prefix + '-error');
+        var resEl = document.getElementById(prefix + '-result');
+        resEl.style.display = 'none';
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+    }
+
+    function renderResult(prefix, infoRowsHtml, makerRub, takerRub, tickCost) {
+        var errEl = document.getElementById(prefix + '-error');
+        var resEl = document.getElementById(prefix + '-result');
+        errEl.style.display = 'none';
+
+        var makerTicks = makerRub / tickCost;
+        var takerTicks = takerRub / tickCost;
+        var comboRub = makerRub + takerRub;
+        var comboTicks = comboRub / tickCost;
+
+        var html = infoRowsHtml +
+            '<div class="fee-blocks">' +
+                '<div class="fee-box">' +
+                    '<div class="fee-box-title">Мейкер (Лимит)</div>' +
+                    '<div class="fee-ticks">' + makerTicks.toFixed(2) + ' тика</div>' +
+                    '<div class="fee-round">Круг: ' + (makerTicks * 2).toFixed(2) + ' тика</div>' +
+                    '<div class="fee-rub">1 ст.: ' + fmtNum(makerRub, 4) + ' ₽</div>' +
+                '</div>' +
+                '<div class="fee-box">' +
+                    '<div class="fee-box-title">Тейкер (Рынок)</div>' +
+                    '<div class="fee-ticks">' + takerTicks.toFixed(2) + ' тика</div>' +
+                    '<div class="fee-round">Круг: ' + (takerTicks * 2).toFixed(2) + ' тика</div>' +
+                    '<div class="fee-rub">1 ст.: ' + fmtNum(takerRub, 4) + ' ₽</div>' +
+                '</div>' +
+            '</div>' +
+            '<div class="combo-box">' +
+                '<strong>Вход лимит + выход рынок:</strong> ' +
+                comboTicks.toFixed(2) + ' тика (нужно закрыть: <strong>' + Math.ceil(comboTicks) + ' тик.</strong> / ' + comboRub.toFixed(2) + ' ₽)' +
+            '</div>';
+
+        resEl.innerHTML = html;
+        resEl.style.display = 'block';
+    }
+    // 1. РАСЧЕТ АКЦИЙ
+    async function calcShares() {
+        var ticker = document.getElementById('sh-ticker').value.trim().toUpperCase();
+        var feeLimit = parseFloat(document.getElementById('sh-limit').value) || 0;
+        var feeMarket = parseFloat(document.getElementById('sh-market').value) || 0;
+
+        if (!ticker) return showError('sh', 'Введите тикер акции.');
+
+        var url = MOEX_HOST + '/iss/engines/stock/markets/shares/boards/TQBR/securities/' + ticker +
+                  '.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,LOTSIZE,PREVPRICE,MINSTEP,DECIMALS&marketdata.columns=LAST';
+
+        try {
+            var res = await fetch(url);
+            if (!res.ok) throw new Error('Ошибка сети MOEX');
+            var data = await res.json();
+
+            if (!data.securities.data.length) return showError('sh', 'Тикер "' + ticker + '" не найден на TQBR.');
+
+            var sec = data.securities.data[0];
+            var mkt = data.marketdata.data[0];
+            var price = mkt[0] !== null ? mkt[0] : sec[2];
+            var lotSize = sec[1];
+            var minStep = sec[3];
+            var dec = typeof sec[4] === 'number' ? sec[4] : 2;
+
+            if (price === null || !minStep || !lotSize) return showError('sh', 'Нет данных о цене или шаге.');
+
+            var vol = price * lotSize;
+            var tickCost = minStep * lotSize;
+
+            var info =
+                '<div class="result-row"><span>Бумага:</span><strong>' + sec[0] + '</strong></div>' +
+                '<div class="result-row"><span>Цена / Лот:</span><span>' + price.toFixed(dec) + ' ₽ / ' + lotSize + ' шт.</span></div>' +
+                '<div class="result-row"><span>Шаг / 1 тик (лот):</span><strong>' + minStep + ' ₽ / ' + fmtNum(tickCost, 4) + ' ₽</strong></div>';
+
+            renderResult('sh', info, vol * (feeLimit / 100), vol * (feeMarket / 100), tickCost);
+        } catch (e) {
+            showError('sh', e.message);
+        }
+    }
+
+    // 2. РАСЧЕТ ФЬЮЧЕРСОВ
+    var lastFutTicker = '';
+    async function calcFutures() {
+        var ticker = document.getElementById('fut-ticker').value.trim().toUpperCase();
+        var makerRub = parseFloat(document.getElementById('fut-maker').value) || 0;
+        var takerAdd = parseFloat(document.getElementById('fut-taker-add').value) || 0;
+        var takerMult = parseFloat(document.getElementById('fut-taker-mult').value) || 0;
+
+        if (!ticker) return showError('fut', 'Введите тикер фьючерса.');
+
+        var url = MOEX_HOST + '/iss/engines/futures/markets/forts/boards/RFUD/securities/' + ticker +
+                  '.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,PREVPRICE,MINSTEP,STEPPRICE,BUYSELLFEE,DECIMALS&marketdata.columns=LAST';
+
+        try {
+            var res = await fetch(url);
+            if (!res.ok) throw new Error('Ошибка сети MOEX');
+            var data = await res.json();
+
+            if (!data.securities.data.length) return showError('fut', 'Контракт "' + ticker + '" не найден на FORTS.');
+
+            var sec = data.securities.data[0];
+            var mkt = data.marketdata.data[0];
+            var price = mkt[0] !== null ? mkt[0] : sec[1];
+            var minStep = sec[2];
+            var stepPrice = sec[3];
+            var moexFee = sec[4] || 0;
+            var dec = typeof sec[5] === 'number' ? sec[5] : 2;
+
+            if (price === null || !minStep || !stepPrice) return showError('fut', 'Нет данных о цене или STEPPRICE.');
+
+            var feeInput = document.getElementById('fut-exch-fee');
+            if (ticker !== lastFutTicker || feeInput.value === '') {
+                feeInput.value = moexFee;
+                lastFutTicker = ticker;
+            }
+            var exchFee = parseFloat(feeInput.value);
+            if (isNaN(exchFee)) exchFee = moexFee;
+
+            var takerRub = exchFee * (takerMult / 100) + takerAdd;
+
+            var info =
+                '<div class="result-row"><span>Контракт:</span><strong>' + sec[0] + '</strong></div>' +
+                '<div class="result-row"><span>Цена / Сбор MOEX:</span><span>' + price.toFixed(dec) + ' пт. / ' + exchFee.toFixed(2) + ' ₽</span></div>' +
+                '<div class="result-row"><span>Шаг / Цена тика:</span><strong>' + minStep + ' пт. / ' + fmtNum(stepPrice, 4) + ' ₽</strong></div>';
+
+            renderResult('fut', info, makerRub, takerRub, stepPrice);
+        } catch (e) {
+            showError('fut', e.message);
+        }
+    }
+
+    // 3. РАСЧЕТ ВАЛЮТЫ
+    async function calcCurrency() {
+        var ticker = document.getElementById('cur-ticker').value.trim().toUpperCase();
+        var lots = parseInt(document.getElementById('cur-lots').value, 10);
+        var makerPct = parseFloat(document.getElementById('cur-maker').value) || 0;
+        var takerPct = parseFloat(document.getElementById('cur-taker').value) || 0;
+
+        if (!ticker || isNaN(lots) || lots < 1) return showError('cur', 'Проверьте тикер и количество лотов.');
+
+        var url = MOEX_HOST + '/iss/engines/currency/markets/selt/boards/CETS/securities/' + ticker +
+                  '.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,LOTSIZE,PREVPRICE,MINSTEP,DECIMALS&marketdata.columns=LAST';
+
+        try {
+            var res = await fetch(url);
+            if (!res.ok) throw new Error('Ошибка сети MOEX');
+            var data = await res.json();
+
+            if (!data.securities.data.length) return showError('cur', 'Пара "' + ticker + '" не найдена на CETS.');
+
+            var sec = data.securities.data[0];
+            var mkt = data.marketdata.data[0];
+            var price = mkt[0] !== null ? mkt[0] : sec[2];
+            var lotSize = sec[1];
+            var minStep = sec[3];
+            var dec = typeof sec[4] === 'number' ? sec[4] : 4;
+
+            if (price === null || !minStep || !lotSize) return showError('cur', 'Нет данных о курсе или шаге.');
+
+            var vol = price * lotSize * lots;
+            var tickCost = minStep * lotSize * lots;
+
+            var smallLotFee = 0;
+            if (lots < 50) {
+                var isUsdOrEur = ticker.indexOf('USD') !== -1 || ticker.indexOf('EUR') !== -1;
+                smallLotFee = isUsdOrEur ? 100 : 50;
+            }
+
+            var makerRub = vol * (makerPct / 100) + smallLotFee;
+            var takerRub = vol * (takerPct / 100) + smallLotFee;
+
+            var info =
+                '<div class="result-row"><span>Инструмент:</span><strong>' + sec[0] + '</strong></div>' +
+                '<div class="result-row"><span>Курс / Объем:</span><span>' + price.toFixed(dec) + ' ₽ / ' + Math.round(vol).toLocaleString('ru-RU') + ' ₽</span></div>' +
+                '<div class="result-row"><span>Цена тика (' + lots + ' лот.):</span><strong>' + fmtNum(tickCost, 4) + ' ₽' + (smallLotFee > 0 ? ' (+' + smallLotFee + '₽ фикс)' : '') + '</strong></div>';
+
+            renderResult('cur', info, makerRub, takerRub, tickCost);
+        } catch (e) {
+            showError('cur', e.message);
+        }
+    }
+</script>
+</body>
+</html>
