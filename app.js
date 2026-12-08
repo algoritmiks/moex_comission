@@ -1,4 +1,4 @@
-const MOEX_HOST = 'https://moex.com';
+const MOEX_HOST = 'https://iss.moex.com';
 const STORAGE_KEY = 'moex_calc_settings_v1';
 
 const SECURITIES_CACHE = { sh: [], fut: [], cur: [] };
