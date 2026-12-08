@@ -124,7 +124,7 @@ const rebuildCurrencyCache = () => {
         })
         .map(([secid, shortName]) => ({
             display: shortName || secid,
-            sub: secid,
+            sub: '',
             secid
         }));
 };
