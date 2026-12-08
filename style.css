@@ -219,17 +219,20 @@ button.calc-btn:hover { opacity: 0.92; }
 
 .combo-box .fee-ticks {
     font-size: 18px;
+    font-weight: 800;
+    color: #111827;
+    margin-bottom: 5px;
 }
 
 .combo-close {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 400;
-    color: #374151;
+    color: #1f2937;
     margin-bottom: 4px;
 }
 
 .combo-close strong {
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 800;
     color: #111827;
 }
