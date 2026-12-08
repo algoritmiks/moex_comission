@@ -1,10 +1,12 @@
-var MOEX_HOST = 'https://iss.' + 'moex.com';
-var STORAGE_KEY = 'moex_calc_settings_v1';
-var SECURITIES_CACHE = { sh: [], fut: [], cur: [] };
-var CACHE_PROMISES = { sh: null, fut: null, cur: null };
-var RAW_CUR_ROWS = [];
+const MOEX_HOST = 'https://moex.com';
+const STORAGE_KEY = 'moex_calc_settings_v1';
 
-var DEFAULT_SETTINGS = {
+const SECURITIES_CACHE = { sh: [], fut: [], cur: [] };
+const CACHE_PROMISES = { sh: null, fut: null, cur: null };
+let RAW_CUR_ROWS = [];
+let lastFutTicker = '';
+
+const DEFAULT_SETTINGS = {
     'sh-limit': '0.01',
     'sh-market': '0.04',
     'fut-maker': '0.14',
@@ -16,259 +18,303 @@ var DEFAULT_SETTINGS = {
     'cur-show-swaps': false
 };
 
-function saveSettings() {
-    var data = {};
-    for (var id in DEFAULT_SETTINGS) {
-        var el = document.getElementById(id);
-        if (!el) continue;
-        data[id] = el.type === 'checkbox' ? el.checked : el.value;
-    }
+const MARKET_ENDPOINTS = {
+    sh: `${MOEX_HOST}/iss/engines/stock/markets/shares/boards/TQBR/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME`,
+    fut: `${MOEX_HOST}/iss/engines/futures/markets/forts/boards/RFUD/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME`,
+    cur: `${MOEX_HOST}/iss/engines/currency/markets/selt/boards/CETS/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME`
+};
+
+const saveSettings = () => {
+    const data = Object.fromEntries(
+        Object.keys(DEFAULT_SETTINGS).map((id) => {
+            const el = document.getElementById(id);
+            return [id, el?.type === 'checkbox' ? el.checked : el?.value];
+        })
+    );
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch (e) {}
-}
+    } catch {}
+};
 
-function loadSettings() {
-    var saved = null;
+const loadSettings = () => {
+    let saved = {};
     try {
-        var raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) saved = JSON.parse(raw);
-    } catch (e) {}
+        saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    } catch {}
 
-    for (var id in DEFAULT_SETTINGS) {
-        var el = document.getElementById(id);
-        if (!el) continue;
-        var val = (saved && saved.hasOwnProperty(id)) ? saved[id] : DEFAULT_SETTINGS[id];
-        if (el.type === 'checkbox') {
-            el.checked = Boolean(val);
-        } else {
-            el.value = val;
-        }
-    }
-}
+    Object.entries(DEFAULT_SETTINGS).forEach(([id, defVal]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const val = id in saved ? saved[id] : defVal;
+        el.type === 'checkbox' ? (el.checked = Boolean(val)) : (el.value = val);
+    });
+};
 
-function resetDefaults() {
+const resetDefaults = () => {
     try {
         localStorage.removeItem(STORAGE_KEY);
-    } catch (e) {}
+    } catch {}
     loadSettings();
     rebuildCurrencyCache();
-}
+};
 
-function rebuildCurrencyCache() {
-    var showSwaps = document.getElementById('cur-show-swaps').checked;
-    SECURITIES_CACHE.cur = RAW_CUR_ROWS.filter(function(r) {
-        if (showSwaps) return true;
-        var name = (r[1] || '').toUpperCase();
-        return name.endsWith('_TOD') || name.endsWith('_TOM');
-    }).map(function(r) {
-        return { display: r[1] || r[0], sub: r[0], secid: r[0] };
-    });
-}
+const rebuildCurrencyCache = () => {
+    const showSwaps = document.getElementById('cur-show-swaps').checked;
+    SECURITIES_CACHE.cur = RAW_CUR_ROWS
+        .filter(([, shortName = '']) => {
+            if (showSwaps) return true;
+            const upper = shortName.toUpperCase();
+            return upper.endsWith('_TOD') || upper.endsWith('_TOM');
+        })
+        .map(([secid, shortName]) => ({
+            display: shortName || secid,
+            sub: secid,
+            secid
+        }));
+};
 
-function onSwapToggle() {
+const onSwapToggle = () => {
     saveSettings();
     rebuildCurrencyCache();
-    var input = document.getElementById('cur-ticker');
+    const input = document.getElementById('cur-ticker');
     input.focus();
     input.dispatchEvent(new Event('input'));
-}
-
-function loadMarketList(type) {
+};
+const loadMarketList = (type) => {
     if (CACHE_PROMISES[type]) return CACHE_PROMISES[type];
 
-    var url = '';
-    if (type === 'sh') {
-        url = MOEX_HOST + '/iss/engines/stock/markets/shares/boards/TQBR/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
-    } else if (type === 'fut') {
-        url = MOEX_HOST + '/iss/engines/futures/markets/forts/boards/RFUD/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
-    } else if (type === 'cur') {
-        url = MOEX_HOST + '/iss/engines/currency/markets/selt/boards/CETS/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
-    }
-
-    CACHE_PROMISES[type] = fetch(url)
-        .then(function(res) {
+    CACHE_PROMISES[type] = fetch(MARKET_ENDPOINTS[type])
+        .then((res) => {
             if (!res.ok) throw new Error('Ошибка загрузки справочника');
             return res.json();
         })
-        .then(function(data) {
-            var rows = data.securities.data || [];
+        .then((data) => {
+            const rows = data.securities?.data || [];
             if (type === 'cur') {
                 RAW_CUR_ROWS = rows;
                 rebuildCurrencyCache();
             } else {
-                SECURITIES_CACHE[type] = rows.map(function(r) {
-                    return { display: r[0], sub: r[1] || '', secid: r[0] };
-                });
+                SECURITIES_CACHE[type] = rows.map(([secid, shortName = '']) => ({
+                    display: secid,
+                    sub: shortName,
+                    secid
+                }));
             }
             return SECURITIES_CACHE[type];
         })
-        .catch(function() {
+        .catch(() => {
             CACHE_PROMISES[type] = null;
             return [];
         });
 
     return CACHE_PROMISES[type];
-}
+};
 
-function setupAutocomplete(type, calcFn) {
-    var input = document.getElementById(type + '-ticker');
-    var dropdown = document.getElementById(type + '-dropdown');
+const setupAutocomplete = (type, calcFn) => {
+    const input = document.getElementById(`${type}-ticker`);
+    const dropdown = document.getElementById(`${type}-dropdown`);
+    let currentFiltered = [];
+    let selectedIndex = -1;
 
-    function renderDropdown() {
-        var query = input.value.trim().toLowerCase();
+    const updateHighlight = () => {
+        const items = dropdown.querySelectorAll('.dropdown-item');
+        items.forEach((el, idx) => {
+            el.classList.toggle('active', idx === selectedIndex);
+        });
+        if (selectedIndex >= 0 && items[selectedIndex]) {
+            items[selectedIndex].scrollIntoView({ block: 'nearest' });
+        }
+    };
+
+    const selectItem = (item) => {
+        input.value = item.display;
+        dropdown.style.display = 'none';
+        selectedIndex = -1;
+        calcFn();
+    };
+
+    const renderDropdown = () => {
+        const query = input.value.trim().toLowerCase();
         dropdown.innerHTML = '';
+        selectedIndex = -1;
 
-        var list = SECURITIES_CACHE[type];
+        const list = SECURITIES_CACHE[type];
         if (!list.length) {
             dropdown.innerHTML = '<div class="dropdown-status">Загрузка актуального списка MOEX...</div>';
             dropdown.style.display = 'block';
-            loadMarketList(type).then(function(loaded) {
-                if (loaded.length && document.activeElement === input) {
-                    renderDropdown();
-                }
+            loadMarketList(type).then((loaded) => {
+                if (loaded.length && document.activeElement === input) renderDropdown();
             });
             return;
         }
 
-        var filtered = query === '' ? list.slice(0, 40) : list.filter(function(item) {
-            return item.display.toLowerCase().indexOf(query) !== -1 ||
-                   item.sub.toLowerCase().indexOf(query) !== -1;
-        }).slice(0, 40);
+        currentFiltered = (query === ''
+            ? list
+            : list.filter(({ display, sub }) =>
+                display.toLowerCase().includes(query) || sub.toLowerCase().includes(query)
+            )
+        ).slice(0, 40);
 
-        if (!filtered.length) {
+        if (!currentFiltered.length) {
             dropdown.innerHTML = '<div class="dropdown-status">Ничего не найдено</div>';
             dropdown.style.display = 'block';
             return;
         }
 
-        for (var i = 0; i < filtered.length; i++) {
-            (function(item) {
-                var div = document.createElement('div');
-                div.className = 'dropdown-item';
-                div.innerHTML = '<span class="dropdown-ticker">' + item.display + '</span><span class="dropdown-name">' + item.sub + '</span>';
-                div.onmousedown = function(e) {
-                    e.preventDefault();
-                    input.value = item.display;
-                    dropdown.style.display = 'none';
-                    calcFn();
-                };
-                dropdown.appendChild(div);
-            })(filtered[i]);
-        }
+        currentFiltered.forEach((item, idx) => {
+            const div = document.createElement('div');
+            div.className = 'dropdown-item';
+            div.innerHTML = `<span class="dropdown-ticker">${item.display}</span><span class="dropdown-name">${item.sub}</span>`;
+            div.onmouseenter = () => {
+                selectedIndex = idx;
+                updateHighlight();
+            };
+            div.onmousedown = (e) => {
+                e.preventDefault();
+                selectItem(item);
+            };
+            dropdown.appendChild(div);
+        });
         dropdown.style.display = 'block';
-    }
+    };
 
     input.addEventListener('focus', renderDropdown);
     input.addEventListener('input', renderDropdown);
-    input.addEventListener('blur', function() {
-        setTimeout(function() { dropdown.style.display = 'none'; }, 150);
-    });
-    input.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
+    input.addEventListener('blur', () => setTimeout(() => (dropdown.style.display = 'none'), 150));
+    input.addEventListener('keydown', (e) => {
+        const isOpen = dropdown.style.display === 'block' && currentFiltered.length > 0;
+        if (e.key === 'ArrowDown' && isOpen) {
+            e.preventDefault();
+            selectedIndex = (selectedIndex + 1) % currentFiltered.length;
+            updateHighlight();
+        } else if (e.key === 'ArrowUp' && isOpen) {
+            e.preventDefault();
+            selectedIndex = (selectedIndex - 1 + currentFiltered.length) % currentFiltered.length;
+            updateHighlight();
+        } else if (e.key === 'Escape') {
             dropdown.style.display = 'none';
-            calcFn();
+            selectedIndex = -1;
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (isOpen && selectedIndex >= 0 && currentFiltered[selectedIndex]) {
+                selectItem(currentFiltered[selectedIndex]);
+            } else {
+                dropdown.style.display = 'none';
+                calcFn();
+            }
         }
     });
-}
-window.addEventListener('DOMContentLoaded', function() {
+};
+window.addEventListener('DOMContentLoaded', () => {
     loadSettings();
-    for (var id in DEFAULT_SETTINGS) {
-        var el = document.getElementById(id);
+    Object.keys(DEFAULT_SETTINGS).forEach((id) => {
+        const el = document.getElementById(id);
         if (el && el.type !== 'checkbox') {
             el.addEventListener('input', saveSettings);
             el.addEventListener('change', saveSettings);
         }
-    }
+    });
 
     setupAutocomplete('sh', calcShares);
     setupAutocomplete('fut', calcFutures);
     setupAutocomplete('cur', calcCurrency);
 
-    loadMarketList('sh');
-    loadMarketList('fut');
-    loadMarketList('cur');
+    ['sh', 'fut', 'cur'].forEach(loadMarketList);
 });
 
-function fmtNum(num, maxDec) {
-    return Number(num.toFixed(maxDec)).toString();
-}
+const fmtNum = (num, maxDec) => Number(num.toFixed(maxDec)).toString();
 
-function showError(prefix, msg) {
-    var errEl = document.getElementById(prefix + '-error');
-    var resEl = document.getElementById(prefix + '-result');
-    resEl.style.display = 'none';
+const formatTicks = (num, isInteger = false) => {
+    const val = isInteger ? Math.round(num) : Number(num.toFixed(2));
+    const str = isInteger ? val.toString() : val.toFixed(2);
+
+    if (!isInteger && val % 1 !== 0) return `${str} тика`;
+
+    const absInt = Math.abs(Math.round(val));
+    const mod100 = absInt % 100;
+    const mod10 = absInt % 10;
+
+    if (mod100 >= 11 && mod100 <= 14) return `${str} тиков`;
+    if (mod10 === 1) return `${str} тик`;
+    if (mod10 >= 2 && mod10 <= 4) return `${str} тика`;
+    return `${str} тиков`;
+};
+
+const showError = (prefix, msg) => {
+    document.getElementById(`${prefix}-result`).style.display = 'none';
+    const errEl = document.getElementById(`${prefix}-error`);
     errEl.textContent = msg;
     errEl.style.display = 'block';
-}
+};
 
-function renderResult(prefix, infoRowsHtml, makerRub, takerRub, tickCost) {
-    var errEl = document.getElementById(prefix + '-error');
-    var resEl = document.getElementById(prefix + '-result');
-    errEl.style.display = 'none';
+const renderComboCard = (title, ticks, rub) => `
+    <div class="combo-box">
+        <div class="fee-box-title">${title}</div>
+        <div class="fee-ticks">${formatTicks(ticks)}</div>
+        <div class="combo-close">Нужно закрыть: <strong>${formatTicks(Math.ceil(ticks), true)}</strong></div>
+        <div class="fee-rub">Комиссия: ${fmtNum(rub, 4)} ₽</div>
+    </div>
+`;
 
-    var makerTicks = makerRub / tickCost;
-    var takerTicks = takerRub / tickCost;
-    var comboRub = makerRub + takerRub;
-    var comboTicks = comboRub / tickCost;
+const renderResult = (prefix, infoRowsHtml, makerRub, takerRub, tickCost) => {
+    document.getElementById(`${prefix}-error`).style.display = 'none';
 
-    var html = infoRowsHtml +
-        '<div class="fee-blocks">' +
-            '<div class="fee-box">' +
-                '<div class="fee-box-title">Мейкер (Лимит)</div>' +
-                '<div class="fee-ticks">' + makerTicks.toFixed(2) + ' тика</div>' +
-                '<div class="fee-round">Круг: ' + (makerTicks * 2).toFixed(2) + ' тика</div>' +
-                '<div class="fee-rub">1 ст.: ' + fmtNum(makerRub, 4) + ' ₽</div>' +
-            '</div>' +
-            '<div class="fee-box">' +
-                '<div class="fee-box-title">Тейкер (Рынок)</div>' +
-                '<div class="fee-ticks">' + takerTicks.toFixed(2) + ' тика</div>' +
-                '<div class="fee-round">Круг: ' + (takerTicks * 2).toFixed(2) + ' тика</div>' +
-                '<div class="fee-rub">1 ст.: ' + fmtNum(takerRub, 4) + ' ₽</div>' +
-            '</div>' +
-        '</div>' +
-        '<div class="combo-box">' +
-            '<strong>Вход лимит + выход рынок:</strong> ' +
-            comboTicks.toFixed(2) + ' тика (нужно закрыть: <strong>' + Math.ceil(comboTicks) + ' тик.</strong> / ' + comboRub.toFixed(2) + ' ₽)' +
-        '</div>';
+    const makerTicks = makerRub / tickCost;
+    const takerTicks = takerRub / tickCost;
+    const comboRub = makerRub + takerRub;
+    const comboTicks = comboRub / tickCost;
 
-    resEl.innerHTML = html;
+    const resEl = document.getElementById(`${prefix}-result`);
+    resEl.innerHTML = `
+        ${infoRowsHtml}
+        <div class="fee-blocks">
+            <div class="fee-box">
+                <div class="fee-box-title">Мейкер (Лимит)</div>
+                <div class="fee-ticks">${formatTicks(makerTicks)}</div>
+                <div class="fee-rub">1 ст.: ${fmtNum(makerRub, 4)} ₽</div>
+            </div>
+            <div class="fee-box">
+                <div class="fee-box-title">Тейкер (Рынок)</div>
+                <div class="fee-ticks">${formatTicks(takerTicks)}</div>
+                <div class="fee-rub">1 ст.: ${fmtNum(takerRub, 4)} ₽</div>
+            </div>
+        </div>
+        ${renderComboCard('Лимит + лимит (круг)', makerTicks * 2, makerRub * 2)}
+        ${renderComboCard('Рынок + рынок (круг)', takerTicks * 2, takerRub * 2)}
+        ${renderComboCard('Лимит + Рынок (круг)', comboTicks, comboRub)}
+    `;
     resEl.style.display = 'block';
-}
-
+};
 async function calcShares() {
-    var ticker = document.getElementById('sh-ticker').value.trim().toUpperCase();
-    var feeLimit = parseFloat(document.getElementById('sh-limit').value) || 0;
-    var feeMarket = parseFloat(document.getElementById('sh-market').value) || 0;
+    const ticker = document.getElementById('sh-ticker').value.trim().toUpperCase();
+    const feeLimit = parseFloat(document.getElementById('sh-limit').value) || 0;
+    const feeMarket = parseFloat(document.getElementById('sh-market').value) || 0;
 
     if (!ticker) return showError('sh', 'Введите тикер акции.');
 
-    var url = MOEX_HOST + '/iss/engines/stock/markets/shares/boards/TQBR/securities/' + ticker +
-              '.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,LOTSIZE,PREVPRICE,MINSTEP,DECIMALS&marketdata.columns=LAST';
+    const url = `${MOEX_HOST}/iss/engines/stock/markets/shares/boards/TQBR/securities/${ticker}.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,LOTSIZE,PREVPRICE,MINSTEP,DECIMALS&marketdata.columns=LAST`;
 
     try {
-        var res = await fetch(url);
+        const res = await fetch(url);
         if (!res.ok) throw new Error('Ошибка сети MOEX');
-        var data = await res.json();
+        const { securities, marketdata } = await res.json();
 
-        if (!data.securities.data.length) return showError('sh', 'Тикер "' + ticker + '" не найден на TQBR.');
+        if (!securities.data.length) return showError('sh', `Тикер "${ticker}" не найден на TQBR.`);
 
-        var sec = data.securities.data[0];
-        var mkt = data.marketdata.data[0];
-        var price = mkt[0] !== null ? mkt[0] : sec[2];
-        var lotSize = sec[1];
-        var minStep = sec[3];
-        var dec = typeof sec[4] === 'number' ? sec[4] : 2;
+        const [shortName, lotSize, prevPrice, minStep, decimals] = securities.data[0];
+        const [lastPrice] = marketdata.data[0];
+        const price = lastPrice ?? prevPrice;
+        const dec = typeof decimals === 'number' ? decimals : 2;
 
         if (price === null || !minStep || !lotSize) return showError('sh', 'Нет данных о цене или шаге.');
 
-        var vol = price * lotSize;
-        var tickCost = minStep * lotSize;
-
-        var info =
-            '<div class="result-row"><span>Бумага:</span><strong>' + sec[0] + '</strong></div>' +
-            '<div class="result-row"><span>Цена / Лот:</span><span>' + price.toFixed(dec) + ' ₽ / ' + lotSize + ' шт.</span></div>' +
-            '<div class="result-row"><span>Шаг / 1 тик (лот):</span><strong>' + minStep + ' ₽ / ' + fmtNum(tickCost, 4) + ' ₽</strong></div>';
+        const vol = price * lotSize;
+        const tickCost = minStep * lotSize;
+        const info = `
+            <div class="result-row"><span>Бумага:</span><strong>${shortName}</strong></div>
+            <div class="result-row"><span>Цена / Лот:</span><span>${price.toFixed(dec)} ₽ / ${lotSize} шт.</span></div>
+            <div class="result-row"><span>Шаг / 1 тик (лот):</span><strong>${minStep} ₽ / ${fmtNum(tickCost, 4)} ₽</strong></div>
+        `;
 
         renderResult('sh', info, vol * (feeLimit / 100), vol * (feeMarket / 100), tickCost);
     } catch (e) {
@@ -276,49 +322,44 @@ async function calcShares() {
     }
 }
 
-var lastFutTicker = '';
 async function calcFutures() {
-    var ticker = document.getElementById('fut-ticker').value.trim().toUpperCase();
-    var makerRub = parseFloat(document.getElementById('fut-maker').value) || 0;
-    var takerAdd = parseFloat(document.getElementById('fut-taker-add').value) || 0;
-    var takerMult = parseFloat(document.getElementById('fut-taker-mult').value) || 0;
+    const ticker = document.getElementById('fut-ticker').value.trim().toUpperCase();
+    const makerRub = parseFloat(document.getElementById('fut-maker').value) || 0;
+    const takerAdd = parseFloat(document.getElementById('fut-taker-add').value) || 0;
+    const takerMult = parseFloat(document.getElementById('fut-taker-mult').value) || 0;
 
     if (!ticker) return showError('fut', 'Введите тикер фьючерса.');
 
-    var url = MOEX_HOST + '/iss/engines/futures/markets/forts/boards/RFUD/securities/' + ticker +
-              '.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,PREVPRICE,MINSTEP,STEPPRICE,BUYSELLFEE,DECIMALS&marketdata.columns=LAST';
+    const url = `${MOEX_HOST}/iss/engines/futures/markets/forts/boards/RFUD/securities/${ticker}.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,PREVPRICE,MINSTEP,STEPPRICE,BUYSELLFEE,DECIMALS&marketdata.columns=LAST`;
 
     try {
-        var res = await fetch(url);
+        const res = await fetch(url);
         if (!res.ok) throw new Error('Ошибка сети MOEX');
-        var data = await res.json();
+        const { securities, marketdata } = await res.json();
 
-        if (!data.securities.data.length) return showError('fut', 'Контракт "' + ticker + '" не найден на FORTS.');
+        if (!securities.data.length) return showError('fut', `Контракт "${ticker}" не найден на FORTS.`);
 
-        var sec = data.securities.data[0];
-        var mkt = data.marketdata.data[0];
-        var price = mkt[0] !== null ? mkt[0] : sec[1];
-        var minStep = sec[2];
-        var stepPrice = sec[3];
-        var moexFee = sec[4] || 0;
-        var dec = typeof sec[5] === 'number' ? sec[5] : 2;
+        const [shortName, prevPrice, minStep, stepPrice, moexFee = 0, decimals] = securities.data[0];
+        const [lastPrice] = marketdata.data[0];
+        const price = lastPrice ?? prevPrice;
+        const dec = typeof decimals === 'number' ? decimals : 2;
 
         if (price === null || !minStep || !stepPrice) return showError('fut', 'Нет данных о цене или STEPPRICE.');
 
-        var feeInput = document.getElementById('fut-exch-fee');
+        const feeInput = document.getElementById('fut-exch-fee');
         if (ticker !== lastFutTicker || feeInput.value === '') {
             feeInput.value = moexFee;
             lastFutTicker = ticker;
         }
-        var exchFee = parseFloat(feeInput.value);
-        if (isNaN(exchFee)) exchFee = moexFee;
+        const parsedFee = parseFloat(feeInput.value);
+        const exchFee = Number.isNaN(parsedFee) ? moexFee : parsedFee;
+        const takerRub = exchFee * (takerMult / 100) + takerAdd;
 
-        var takerRub = exchFee * (takerMult / 100) + takerAdd;
-
-        var info =
-            '<div class="result-row"><span>Контракт:</span><strong>' + sec[0] + '</strong></div>' +
-            '<div class="result-row"><span>Цена / Сбор MOEX:</span><span>' + price.toFixed(dec) + ' пт. / ' + exchFee.toFixed(2) + ' ₽</span></div>' +
-            '<div class="result-row"><span>Шаг / Цена тика:</span><strong>' + minStep + ' пт. / ' + fmtNum(stepPrice, 4) + ' ₽</strong></div>';
+        const info = `
+            <div class="result-row"><span>Контракт:</span><strong>${shortName}</strong></div>
+            <div class="result-row"><span>Цена / Сбор MOEX:</span><span>${price.toFixed(dec)} пт. / ${exchFee.toFixed(2)} ₽</span></div>
+            <div class="result-row"><span>Шаг / Цена тика:</span><strong>${minStep} пт. / ${fmtNum(stepPrice, 4)} ₽</strong></div>
+        `;
 
         renderResult('fut', info, makerRub, takerRub, stepPrice);
     } catch (e) {
@@ -327,60 +368,48 @@ async function calcFutures() {
 }
 
 async function calcCurrency() {
-    var visualName = document.getElementById('cur-ticker').value.trim().toUpperCase();
-    var lots = parseInt(document.getElementById('cur-lots').value, 10);
-    var makerPct = parseFloat(document.getElementById('cur-maker').value) || 0;
-    var takerPct = parseFloat(document.getElementById('cur-taker').value) || 0;
+    const visualName = document.getElementById('cur-ticker').value.trim().toUpperCase();
+    const lots = parseInt(document.getElementById('cur-lots').value, 10);
+    const makerPct = parseFloat(document.getElementById('cur-maker').value) || 0;
+    const takerPct = parseFloat(document.getElementById('cur-taker').value) || 0;
 
-    if (!visualName || isNaN(lots) || lots < 1) return showError('cur', 'Проверьте тикер и количество лотов.');
+    if (!visualName || Number.isNaN(lots) || lots < 1) return showError('cur', 'Проверьте тикер и количество лотов.');
 
-    var curList = await loadMarketList('cur');
-    var apiTicker = visualName;
-    for (var i = 0; i < curList.length; i++) {
-        if (curList[i].display.toUpperCase() === visualName || curList[i].secid.toUpperCase() === visualName) {
-            apiTicker = curList[i].secid;
-            break;
-        }
-    }
+    const curList = await loadMarketList('cur');
+    const matched = curList.find(
+        ({ display, secid }) => display.toUpperCase() === visualName || secid.toUpperCase() === visualName
+    );
+    const apiTicker = matched ? matched.secid : visualName;
 
-    var url = MOEX_HOST + '/iss/engines/currency/markets/selt/boards/CETS/securities/' + apiTicker +
-              '.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,LOTSIZE,PREVPRICE,MINSTEP,DECIMALS&marketdata.columns=LAST';
+    const url = `${MOEX_HOST}/iss/engines/currency/markets/selt/boards/CETS/securities/${apiTicker}.json?iss.meta=off&iss.only=securities,marketdata&securities.columns=SHORTNAME,LOTSIZE,PREVPRICE,MINSTEP,DECIMALS&marketdata.columns=LAST`;
 
     try {
-        var res = await fetch(url);
+        const res = await fetch(url);
         if (!res.ok) throw new Error('Ошибка сети MOEX');
-        var data = await res.json();
+        const { securities, marketdata } = await res.json();
 
-        if (!data.securities.data.length) return showError('cur', 'Пара "' + visualName + '" не найдена на CETS.');
+        if (!securities.data.length) return showError('cur', `Пара "${visualName}" не найдена на CETS.`);
 
-        var sec = data.securities.data[0];
-        var mkt = data.marketdata.data[0];
-        var price = mkt[0] !== null ? mkt[0] : sec[2];
-        var lotSize = sec[1];
-        var minStep = sec[3];
-        var dec = typeof sec[4] === 'number' ? sec[4] : 4;
+        const [shortName, lotSize, prevPrice, minStep, decimals] = securities.data[0];
+        const [lastPrice] = marketdata.data[0];
+        const price = lastPrice ?? prevPrice;
+        const dec = typeof decimals === 'number' ? decimals : 4;
 
         if (price === null || !minStep || !lotSize) return showError('cur', 'Нет данных о курсе или шаге.');
 
-        var vol = price * lotSize * lots;
-        var tickCost = minStep * lotSize * lots;
+        const vol = price * lotSize * lots;
+        const tickCost = minStep * lotSize * lots;
 
-        var smallLotFee = 0;
-        if (lots < 50) {
-            var checkStr = (sec[0] + ' ' + visualName + ' ' + apiTicker).toUpperCase();
-            var isUsdOrEur = checkStr.indexOf('USD') !== -1 || checkStr.indexOf('EUR') !== -1;
-            smallLotFee = isUsdOrEur ? 100 : 50;
-        }
+        const isUsdOrEur = /USD|EUR/i.test(`${shortName} ${visualName} ${apiTicker}`);
+        const smallLotFee = lots < 50 ? (isUsdOrEur ? 100 : 50) : 0;
 
-        var makerRub = vol * (makerPct / 100) + smallLotFee;
-        var takerRub = vol * (takerPct / 100) + smallLotFee;
+        const info = `
+            <div class="result-row"><span>Инструмент:</span><strong>${shortName}</strong></div>
+            <div class="result-row"><span>Курс / Объем:</span><span>${price.toFixed(dec)} ₽ / ${Math.round(vol).toLocaleString('ru-RU')} ₽</span></div>
+            <div class="result-row"><span>Цена тика (${lots} лот.):</span><strong>${fmtNum(tickCost, 4)} ₽${smallLotFee > 0 ? ` (+${smallLotFee}₽ фикс)` : ''}</strong></div>
+        `;
 
-        var info =
-            '<div class="result-row"><span>Инструмент:</span><strong>' + sec[0] + '</strong></div>' +
-            '<div class="result-row"><span>Курс / Объем:</span><span>' + price.toFixed(dec) + ' ₽ / ' + Math.round(vol).toLocaleString('ru-RU') + ' ₽</span></div>' +
-            '<div class="result-row"><span>Цена тика (' + lots + ' лот.):</span><strong>' + fmtNum(tickCost, 4) + ' ₽' + (smallLotFee > 0 ? ' (+' + smallLotFee + '₽ фикс)' : '') + '</strong></div>';
-
-        renderResult('cur', info, makerRub, takerRub, tickCost);
+        renderResult('cur', info, vol * (makerPct / 100) + smallLotFee, vol * (takerPct / 100) + smallLotFee, tickCost);
     } catch (e) {
         showError('cur', e.message);
     }

@@ -128,9 +128,11 @@ input:focus {
     justify-content: space-between;
     align-items: center;
 }
-
 .dropdown-item:last-child { border-bottom: none; }
-.dropdown-item:hover { background-color: #f3f4f6; }
+.dropdown-item:hover,
+.dropdown-item.active {
+    background-color: #eff6ff;
+}
 .dropdown-ticker { font-weight: 700; color: #111827; }
 .dropdown-name { color: #6b7280; font-size: 12px; text-align: right; max-width: 65%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dropdown-status { padding: 10px; font-size: 12px; color: #6b7280; text-align: center; }
@@ -208,12 +210,28 @@ button.calc-btn:hover { opacity: 0.92; }
 
 .combo-box {
     margin-top: 10px;
-    background: #f3f4f6;
-    border-radius: 7px;
-    padding: 9px 10px;
-    font-size: 12px;
-    color: #1f2937;
-    line-height: 1.35;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 11px 12px;
+    text-align: center;
+}
+
+.combo-box .fee-ticks {
+    font-size: 18px;
+}
+
+.combo-close {
+    font-size: 13px;
+    font-weight: 400;
+    color: #374151;
+    margin-bottom: 4px;
+}
+
+.combo-close strong {
+    font-size: 16px;
+    font-weight: 800;
+    color: #111827;
 }
 
 .error {
