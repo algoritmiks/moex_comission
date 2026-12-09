@@ -392,12 +392,12 @@ const buildFeeBlocksHtml = (makerRub, takerRub, tickCost, note = '') => {
             <div class="fee-box">
                 <div class="fee-box-title">Мейкер (Лимит)</div>
                 <div class="fee-ticks">${formatTicks(makerTicks)}</div>
-                <div class="fee-rub">1 ст.: ${fmtNum(makerRub, 4)} ₽</div>
+                <div class="fee-rub">Комиссия: ${fmtNum(makerRub, 4)} ₽</div>
             </div>
             <div class="fee-box">
                 <div class="fee-box-title">Тейкер (Рынок)</div>
                 <div class="fee-ticks">${formatTicks(takerTicks)}</div>
-                <div class="fee-rub">1 ст.: ${fmtNum(takerRub, 4)} ₽</div>
+                <div class="fee-rub">Комиссия: ${fmtNum(takerRub, 4)} ₽</div>
             </div>
         </div>
         ${renderComboCard('Лимит + лимит (круг)', makerTicks * 2, makerRub * 2)}
