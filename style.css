@@ -188,8 +188,8 @@ input:disabled {
 }
 
 .risk-section {
-    margin-top: 12px;
-    padding-top: 12px;
+    margin-top: 0;
+    padding-top: 24px;
     border-top: 1px dashed #d1d5db;
 }
 
