@@ -3,34 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Калькулятор комиссий и рисков MOEX</title>
+    <title>Расчёт комиссий и рисков MOEX</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIj48cmVjdCB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEyMCIgcng9IjI4IiBmaWxsPSIjMDI4NEM3Ii8+PHBhdGggZD0iTTYwIDE0IEwxMDAgMjggVjYwIEMxMDAgODQgODIgMTAxIDYwIDEwOCBDMzggMTAxIDIwIDg0IDIwIDYwIFYyOCBMNjAgMTQgWiIgZmlsbD0iI0ZGRkZGRiIvPjxwb2x5bGluZSBwb2ludHM9IjM2LDY0IDUyLDUwIDY0LDYwIDg0LDM2IiBmaWxsPSJub25lIiBzdHJva2U9IiMwRjE3MkEiIHN0cm9rZS13aWR0aD0iMTAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxsaW5lIHgxPSIzOCIgeTE9IjgwIiB4Mj0iODIiIHkyPSI4MCIgc3Ryb2tlPSIjRUY0NDQ0IiBzdHJva2Utd2lkdGg9IjEwIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <h1 class="page-title">Калькулятор комиссий и рисков MOEX в тиках</h1>
+    <div class="header-bar">
+        <div class="header-spacer"></div>
+        <h1 class="page-title">Расчёт комиссий и рисков MOEX</h1>
+        <div class="header-actions">
+            <button type="button" class="settings-btn" onclick="toggleSettingsModal(true)" title="Настройки" aria-label="Настройки">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </button>
+        </div>
+    </div>
+
     <div class="grid-container">
-        <div class="card">
+        <div class="card" id="card-sh">
             <h3>Акции <span class="badge">TQBR • на 1 лот</span></h3>
             <div class="form-group">
                 <label for="sh-ticker">Поиск по тикеру или названию</label>
                 <input type="text" id="sh-ticker" value="SBER" autocomplete="off">
                 <div class="dropdown-list" id="sh-dropdown"></div>
             </div>
-            <div class="row-2col">
-                <div class="form-group">
-                    <label for="sh-limit">Лимиткой (%)</label>
-                    <input type="number" id="sh-limit" step="any" value="0.01">
-                </div>
-                <div class="form-group">
-                    <label for="sh-market">По рынку (%)</label>
-                    <input type="number" id="sh-market" step="any" value="0.04">
-                </div>
-            </div>
-            <label class="checkbox-row risk-toggle">
-                <input type="checkbox" id="sh-risk-enabled" onchange="onRiskToggle('sh')">
-                Риск менеджер
-            </label>
             <div class="risk-section" id="sh-risk-section" style="display: none;">
                 <div class="row-2col">
                     <div class="form-group">
@@ -65,7 +60,7 @@
             <div class="error" id="sh-error"></div>
             <div class="result" id="sh-result"></div>
         </div>
-        <div class="card futures">
+        <div class="card futures" id="card-fut">
             <h3>Фьючерсы <span class="badge">FORTS • 1 контракт</span></h3>
             <div class="row-2col">
                 <div class="form-group">
@@ -78,24 +73,6 @@
                     <input type="number" id="fut-exch-fee" step="any">
                 </div>
             </div>
-            <div class="row-2col">
-                <div class="form-group">
-                    <label for="fut-maker">Мейкер (₽ / контр.)</label>
-                    <input type="number" id="fut-maker" step="any" value="0.14">
-                </div>
-                <div class="form-group">
-                    <label for="fut-taker-add">Тейкер фикс (₽)</label>
-                    <input type="number" id="fut-taker-add" step="any" value="0.18">
-                </div>
-            </div>
-            <div class="form-group">
-                <label for="fut-taker-mult">Коэф. от сбора биржи для тейкера (%)</label>
-                <input type="number" id="fut-taker-mult" step="any" value="180">
-            </div>
-            <label class="checkbox-row risk-toggle">
-                <input type="checkbox" id="fut-risk-enabled" onchange="onRiskToggle('fut')">
-                Риск менеджер
-            </label>
             <div class="risk-section" id="fut-risk-section" style="display: none;">
                 <div class="row-2col">
                     <div class="form-group">
@@ -130,7 +107,7 @@
             <div class="error" id="fut-error"></div>
             <div class="result" id="fut-result"></div>
         </div>
-        <div class="card currency">
+        <div class="card currency" id="card-cur">
             <h3>Валютный рынок <span class="badge">CETS</span></h3>
             <div class="row-2col">
                 <div class="form-group">
@@ -143,24 +120,6 @@
                     <input type="number" id="cur-lots" min="1" step="1" value="50">
                 </div>
             </div>
-            <label class="checkbox-row">
-                <input type="checkbox" id="cur-show-swaps" onchange="onSwapToggle()">
-                Показать свопы (1W, 1M, TODTOM...)
-            </label>
-            <div class="row-2col">
-                <div class="form-group">
-                    <label for="cur-maker">Мейкер (%)</label>
-                    <input type="number" id="cur-maker" step="any" value="0.0013">
-                </div>
-                <div class="form-group">
-                    <label for="cur-taker">Тейкер (%)</label>
-                    <input type="number" id="cur-taker" step="any" value="0.0065">
-                </div>
-            </div>
-            <label class="checkbox-row risk-toggle">
-                <input type="checkbox" id="cur-risk-enabled" onchange="onRiskToggle('cur')">
-                Риск менеджер
-            </label>
             <div class="risk-section" id="cur-risk-section" style="display: none;">
                 <div class="row-2col">
                     <div class="form-group">
@@ -196,14 +155,63 @@
             <div class="result" id="cur-result"></div>
         </div>
     </div>
-
     <div class="footer-note">
         <div>Данные загружаются напрямую с MOEX ISS (задержка 15 мин). Вне сессии используется цена закрытия (PREVPRICE).</div>
-        <div class="footer-reset-wrap">
-            <button type="button" class="reset-btn" onclick="resetDefaults()">Сбросить настройки</button>
-        </div>
         <div class="footer-tg-wrap">
             Связь с автором: Telegram: <a class="tg-link" href="https://t.me" target="_blank">@diveinvibe</a>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="settings-modal" onclick="if(event.target === this) toggleSettingsModal(false)">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4>Настройки калькулятора</h4>
+                <button type="button" class="modal-close" onclick="toggleSettingsModal(false)">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-section-title">Отображаемые рынки</div>
+                <div class="modal-markets-grid">
+                    <label class="checkbox-row modal-check"><input type="checkbox" id="show-sh" onchange="onMarketVisibilityChange(this)"><span>Акции</span></label>
+                    <label class="checkbox-row modal-check"><input type="checkbox" id="show-fut" onchange="onMarketVisibilityChange(this)"><span>Фьючерсы</span></label>
+                    <label class="checkbox-row modal-check"><input type="checkbox" id="show-cur" onchange="onMarketVisibilityChange(this)"><span>Валюта</span></label>
+                </div>
+
+                <div class="modal-section-title title-sh">Комиссии: Акции TQBR (%)</div>
+                <div class="row-2col">
+                    <div class="form-group"><label for="sh-limit">Лимиткой (%)</label><input type="number" id="sh-limit" step="any" value="0.01"></div>
+                    <div class="form-group"><label for="sh-market">По рынку (%)</label><input type="number" id="sh-market" step="any" value="0.04"></div>
+                </div>
+
+                <div class="modal-section-title title-fut">Комиссии: Фьючерсы FORTS</div>
+                <div class="row-2col">
+                    <div class="form-group"><label for="fut-maker">Мейкер (₽ / контр.)</label><input type="number" id="fut-maker" step="any" value="0.14"></div>
+                    <div class="form-group"><label for="fut-taker-add">Тейкер фикс (₽)</label><input type="number" id="fut-taker-add" step="any" value="0.18"></div>
+                </div>
+                <div class="form-group">
+                    <label for="fut-taker-mult">Коэф. от сбора биржи для тейкера (%)</label>
+                    <input type="number" id="fut-taker-mult" step="any" value="180">
+                </div>
+
+                <div class="modal-section-title title-cur">Валюта CETS (%)</div>
+                <div class="row-2col">
+                    <div class="form-group"><label for="cur-maker">Мейкер (%)</label><input type="number" id="cur-maker" step="any" value="0.0013"></div>
+                    <div class="form-group"><label for="cur-taker">Тейкер (%)</label><input type="number" id="cur-taker" step="any" value="0.0065"></div>
+                </div>
+                <label class="checkbox-row modal-check modal-check-full">
+                    <input type="checkbox" id="cur-show-swaps" onchange="onSwapToggle()">
+                    <span>Показать свопы (1W, 1M, TODTOM...)</span>
+                </label>
+
+                <div class="modal-section-title">Дополнительные модули</div>
+                <label class="checkbox-row modal-check modal-check-full">
+                    <input type="checkbox" id="risk-enabled" onchange="onRiskToggle()">
+                    <span>Риск менеджер (расчёт объёма позиции по стопу)</span>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="reset-btn modal-reset-btn" onclick="resetDefaults()">Сбросить настройки</button>
+                <button type="button" class="calc-btn modal-save-btn" onclick="toggleSettingsModal(false)">Готово</button>
+            </div>
         </div>
     </div>
 
