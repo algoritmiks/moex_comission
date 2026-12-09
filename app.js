@@ -1,5 +1,6 @@
 const MOEX_HOST = 'https://iss.moex.com';
 const STORAGE_KEY = 'moex_calc_settings_v7';
+const LIST_CACHE_PREFIX = 'moex_calc_list_v1_';
 const PREFIXES = ['sh', 'fut', 'cur'];
 
 const SECURITIES_CACHE = { sh: [], fut: [], cur: [] };
@@ -129,10 +130,18 @@ const loadSettings = () => {
 };
 
 const resetDefaults = () => {
-    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    try {
+        localStorage.removeItem(STORAGE_KEY);
+        PREFIXES.forEach((p) => localStorage.removeItem(`${LIST_CACHE_PREFIX}${p}`));
+    } catch {}
     loadSettings();
-    rebuildCurrencyCache();
+    PREFIXES.forEach((p) => {
+        CACHE_PROMISES[p] = null;
+        SECURITIES_CACHE[p] = [];
+        loadMarketList(p);
+    });
 };
+
 
 const rebuildCurrencyCache = () => {
     const showSwaps = $('cur-show-swaps')?.checked;
@@ -146,8 +155,41 @@ const onSwapToggle = () => {
     rebuildCurrencyCache();
 };
 
+const applyMarketRows = (type, rows) => {
+    if (type === 'cur') {
+        RAW_CUR_ROWS = rows;
+        rebuildCurrencyCache();
+    } else {
+        SECURITIES_CACHE[type] = rows.map(([secid, shortName = '']) => ({
+            display: secid,
+            sub: shortName,
+            secid
+        }));
+    }
+    return SECURITIES_CACHE[type];
+};
+
+const getMoexTradeDay = () => {
+    // UTC+3 (Москва) минус 7 часов: новые сутки для кэша начинаются в 07:00 МСК
+    const mskShifted = new Date(Date.now() + (3 - 7) * 3600 * 1000);
+    return mskShifted.toISOString().slice(0, 10);
+};
+
 const loadMarketList = (type) => {
     if (CACHE_PROMISES[type]) return CACHE_PROMISES[type];
+
+    const today = getMoexTradeDay();
+    try {
+        const cachedRaw = localStorage.getItem(`${LIST_CACHE_PREFIX}${type}`);
+        if (cachedRaw) {
+            const { day, rows } = JSON.parse(cachedRaw);
+            if (day === today && Array.isArray(rows) && rows.length) {
+                applyMarketRows(type, rows);
+                CACHE_PROMISES[type] = Promise.resolve(SECURITIES_CACHE[type]);
+                return CACHE_PROMISES[type];
+            }
+        }
+    } catch {}
 
     CACHE_PROMISES[type] = fetch(MARKET_CONFIG[type].listUrl)
         .then((res) => {
@@ -157,17 +199,12 @@ const loadMarketList = (type) => {
         .then((data) => {
             setCertWarning(false);
             const rows = data.securities?.data || [];
-            if (type === 'cur') {
-                RAW_CUR_ROWS = rows;
-                rebuildCurrencyCache();
-            } else {
-                SECURITIES_CACHE[type] = rows.map(([secid, shortName = '']) => ({
-                    display: secid,
-                    sub: shortName,
-                    secid
-                }));
+            if (rows.length) {
+                try {
+                    localStorage.setItem(`${LIST_CACHE_PREFIX}${type}`, JSON.stringify({ day: today, rows }));
+                } catch {}
             }
-            return SECURITIES_CACHE[type];
+            return applyMarketRows(type, rows);
         })
         .catch(() => {
             CACHE_PROMISES[type] = null;
@@ -177,6 +214,7 @@ const loadMarketList = (type) => {
 
     return CACHE_PROMISES[type];
 };
+
 const setupAutocomplete = (type, calcFn) => {
     const input = $(`${type}-ticker`);
     const dropdown = $(`${type}-dropdown`);
