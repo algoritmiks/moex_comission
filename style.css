@@ -260,7 +260,6 @@ button.calc-btn {
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    margin-top: 4px;
 }
 
 button.calc-btn:hover {
