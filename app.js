@@ -58,6 +58,11 @@ const getNum = (id, fallback = 0) => {
     return Number.isNaN(val) ? fallback : val;
 };
 
+const setCertWarning = (show) => {
+    const el = $('moex-cert-warning');
+    if (el) el.style.display = show ? 'block' : 'none';
+};
+
 const toggleSettingsModal = (show) => {
     const modal = $('settings-modal');
     if (modal) modal.style.display = show ? 'flex' : 'none';
@@ -150,6 +155,7 @@ const loadMarketList = (type) => {
             return res.json();
         })
         .then((data) => {
+            setCertWarning(false);
             const rows = data.securities?.data || [];
             if (type === 'cur') {
                 RAW_CUR_ROWS = rows;
@@ -165,6 +171,7 @@ const loadMarketList = (type) => {
         })
         .catch(() => {
             CACHE_PROMISES[type] = null;
+            setCertWarning(true);
             return [];
         });
 
@@ -445,8 +452,18 @@ const renderResult = (prefix, rows, makerRub, takerRub, tickCost, riskUnitData =
 };
 
 async function fetchMoexSecurity(prefix, ticker, notFoundMsg) {
-    const res = await fetch(MARKET_CONFIG[prefix].secUrl(ticker));
-    if (!res.ok) throw new Error('Ошибка сети MOEX');
+    let res;
+    try {
+        res = await fetch(MARKET_CONFIG[prefix].secUrl(ticker));
+    } catch {
+        setCertWarning(true);
+        throw new Error('Ошибка сети MOEX (не удалось подключиться к серверу)');
+    }
+    if (!res.ok) {
+        setCertWarning(true);
+        throw new Error('Ошибка сети MOEX');
+    }
+    setCertWarning(false);
     const { securities, marketdata } = await res.json();
     if (!securities.data.length) throw new Error(notFoundMsg);
     return { sec: securities.data[0], price: marketdata.data[0]?.[0] };
